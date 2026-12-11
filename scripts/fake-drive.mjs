@@ -34,6 +34,7 @@ const changeLog = [];
 const touch = (id) => changeLog.push(id);
 /** 테스트용: 폴더 목록 조회 횟수 (/__stats) */
 const stats = { listChildren: 0, changes: 0 };
+let lastWeather = null;
 let lastAi = null;
 const now = () => new Date().toISOString();
 const newId = () => "f" + randomUUID().replace(/-/g, "").slice(0, 20);
@@ -231,6 +232,23 @@ const server = createServer(async (req, res) => {
       const places = q.includes("에펠") ? [{ displayName: { text: "에펠탑" }, formattedAddress: "Av. Gustave Eiffel, 75007 Paris, 프랑스", location: { latitude: 48.8583701, longitude: 2.2944813 } }] : [];
       return send(res, 200, places.length ? { places } : {});
     }
+    // ── 가짜 Open-Meteo (예보·과거 자료 같은 모양): 날짜마다 정해진 날씨
+    if (req.method === "GET" && (url.pathname === "/v1/forecast" || url.pathname === "/v1/archive")) {
+      lastWeather = Object.fromEntries(url.searchParams);
+      const days = [];
+      for (let d = new Date(`${url.searchParams.get("start_date")}T00:00:00Z`); d.toISOString().slice(0, 10) <= url.searchParams.get("end_date"); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+      return send(res, 200, {
+        daily: {
+          time: days,
+          weather_code: days.map((_, i) => [0, 61, 3][i % 3]),
+          temperature_2m_max: days.map((_, i) => 18 - i),
+          temperature_2m_min: days.map((_, i) => 9 - i),
+          precipitation_sum: days.map((_, i) => (i % 3 === 1 ? 4.2 : 0)),
+          wind_speed_10m_max: days.map(() => 3.4),
+        },
+      });
+    }
+    if (url.pathname === "/__last-weather") return send(res, 200, lastWeather);
     // ── 가짜 Anthropic API (영수증 읽기 시험용). 키 "sk-ant-dev-ok…"만 통과
     if (url.pathname.startsWith("/v1/")) {
       // SDK 버전에 따라 x-api-key 또는 Authorization: Bearer 로 온다
@@ -259,7 +277,7 @@ const server = createServer(async (req, res) => {
           }
         } else if (props.exercise_min) {
           // 공유 사진 AI 정리 (운동): 러닝 기록을 읽은 척
-          out = { date: "2026-11-26", exercise: "러닝", exercise_min: 31.3, distance_km: 5.2, calories: 412, avg_hr: 151, steps: null, title: "저녁 러닝 5.2km", markdown: "- 평균 페이스 6'01\"/km\n- 1km 구간: 6'10\" · 6'02\" · 5'58\" · 5'55\" · 5'50\"" };
+          out = { date: "2026-11-26", exercise: "러닝", exercise_min: 31.3, distance_km: 5.2, calories: 412, avg_hr: 151, steps: null, outdoor: true, place: "을지면옥", title: "저녁 러닝 5.2km", markdown: "- 평균 페이스 6'01\"/km\n- 1km 구간: 6'10\" · 6'02\" · 5'58\" · 5'55\" · 5'50\"" };
         } else if (props.restaurant && props.menu) {
           out = { restaurant: "성수 파스타", menu: ["봉골레"], title: "봉골레 파스타", markdown: "바지락이 듬뿍 올라간 봉골레 한 접시." };
         } else if (props.places && props.markdown) {

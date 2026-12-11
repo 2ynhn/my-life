@@ -16,6 +16,10 @@ export type Analysis = {
   title: string;
   /** 본문에 붙일 마크다운 */
   markdown: string;
+  /** 운동: 야외 운동인지 (날씨를 넣을지) */
+  outdoor?: boolean;
+  /** 운동: 화면에 보이는 장소 이름 (날씨 위치 찾기용) */
+  place?: string;
 };
 
 type ImageType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
@@ -30,7 +34,7 @@ const SCHEMAS: Record<AnalyzeKind, { schema: Record<string, unknown>; ask: strin
     schema: {
       type: "object",
       additionalProperties: false,
-      required: ["date", "exercise", "exercise_min", "distance_km", "calories", "avg_hr", "steps", "title", "markdown"],
+      required: ["date", "exercise", "exercise_min", "distance_km", "calories", "avg_hr", "steps", "outdoor", "place", "title", "markdown"],
       properties: {
         date: { type: "string", description: "운동한 날 YYYY-MM-DD. 화면에 없으면 빈 문자열" },
         exercise: { type: "string", description: "운동 종류 한두 낱말 (예: 러닝, 걷기, 수영, 헬스, 자전거). 모르면 빈 문자열" },
@@ -39,6 +43,8 @@ const SCHEMAS: Record<AnalyzeKind, { schema: Record<string, unknown>; ask: strin
         calories: { ...num, description: "소모 칼로리 kcal" },
         avg_hr: { ...num, description: "평균 심박수 bpm" },
         steps: { ...num, description: "걸음 수" },
+        outdoor: { type: "boolean", description: "야외에서 한 운동이면 true (야외 달리기·자전거·등산·골프 등, 지도·경로가 보이면 대개 야외). 실내(트레드밀·헬스·수영장·탁구 등)면 false" },
+        place: { type: "string", description: "운동한 장소 이름 (예: 한강공원 반포지구, 북한산). 화면에 보일 때만, 모르면 빈 문자열" },
         title: { type: "string", description: "짧은 제목 (예: 한강 러닝 5km). 모르면 빈 문자열" },
         markdown: {
           type: "string",
@@ -158,5 +164,10 @@ export async function analyzeImages(
     const places = (Array.isArray(raw.places) ? raw.places : []).map((m) => clean(m, 60)).filter(Boolean).slice(0, 10);
     if (places.length) markdown = `- 장소: ${places.join(", ")}\n${markdown}`.trim();
   }
-  return { fields, title: clean(raw.title, 60), markdown };
+  return {
+    fields,
+    title: clean(raw.title, 60),
+    markdown,
+    ...(kind === "exercise" ? { outdoor: raw.outdoor === true, place: clean(raw.place, 60) } : {}),
+  };
 }

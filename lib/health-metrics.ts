@@ -59,4 +59,4 @@ export const METRICS: Record<string, Metric> = Object.fromEntries(
 export const METRIC_ORDER = Object.keys(METRICS);
 
 /** 숫자가 아닌 건강 기록 칸 (그래프에서 뺀다) */
-export const HEALTH_TEXT_KEYS = new Set(["date", "year", "month", "day", "checkup", "hospital", "exercise", "tags", "memo"]);
+export const HEALTH_TEXT_KEYS = new Set(["date", "year", "month", "day", "checkup", "hospital", "exercise", "tags", "memo", "place", "weather"]);

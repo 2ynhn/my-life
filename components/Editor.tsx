@@ -20,6 +20,7 @@ import { findMapUrl, type PlaceInfo } from "@/lib/map-link";
 import { ReceiptCamera } from "@/components/ReceiptCamera";
 import { addPlace, readBody, readMeta, setBody, setFields, type FieldValue } from "@/lib/frontmatter-edit";
 import { compareSection, exerciseNotes, exerciseTypes, previousOf, upsertCompare, type ExerciseNote } from "@/lib/exercise-compare";
+import { isOutdoorExercise, upsertWeather, weatherSection, weatherText, type WeatherDay } from "@/lib/weather";
 import { reverseName } from "@/lib/geo-name";
 import { imageFiles, prepareImage, uploadImage } from "@/lib/image-upload";
 import { tableResolver, type LinkTable } from "@/lib/markdown";
@@ -390,6 +391,8 @@ export function Editor(props: Props) {
     if (autoName && autoName !== name) setName(autoName);
   }, [autoName, name]);
 
+  /** 올린 사진 중 찍은 곳이 있는 것 (날씨 위치) */
+  const photoGeo = useRef<{ lat: number; lng: number } | null>(null);
   // 한 장씩 차례로 올리고, 올라갈 때마다 커서 자리에 ![[이름]] 을 넣는다
   uploadRef.current = async (files: File[]) => {
     if (uploading) return;
@@ -414,6 +417,9 @@ export function Editor(props: Props) {
           if (tab === "write") view.focus();
         }
       }
+      // 날씨 위치로 쓸 사진 찍은 곳
+      const geo = found.find((e) => e.lat !== undefined && e.lng !== undefined);
+      if (geo) photoGeo.current = { lat: geo.lat!, lng: geo.lng! };
       if (props.form === "food") await fillFoodFromPhotos(found);
     } catch (e) {
       setMessage({ kind: "error", text: e instanceof Error ? e.message : "사진을 올리지 못했습니다." });
@@ -494,14 +500,11 @@ export function Editor(props: Props) {
       const round = (n: number) => Math.round(n * 1e5) / 1e5;
       const geo = p.lat !== undefined && p.lng !== undefined ? { lat: round(p.lat), lng: round(p.lng) } : {};
       const link = p.link ? { link: p.link } : {};
-      replaceDoc(
-        props.form === "food"
-          ? setFields(current, { place: { name: p.name, ...geo, ...link } })
-          : addPlace(current, { name: p.name, date, ...geo, ...link }),
-      );
+      const single = props.form === "food" || props.form === "health";
+      replaceDoc(single ? setFields(current, { place: { name: p.name, ...geo, ...link } }) : addPlace(current, { name: p.name, date, ...geo, ...link }));
       setMessage({
         kind: "info",
-        text: props.form === "food" ? `'${p.name}'을(를) 장소로 넣었어요.` : `'${p.name}'을(를) 장소 목록에 넣었어요. 날짜가 다르면 고쳐 주세요.`,
+        text: single ? `'${p.name}'을(를) 장소로 넣었어요.` : `'${p.name}'을(를) 장소 목록에 넣었어요. 날짜가 다르면 고쳐 주세요.`,
       });
     } catch {
       setMessage({ kind: "error", text: "앞머리(--- 사이)를 읽지 못해 장소를 넣지 못했습니다. 형식을 확인해 주세요." });
@@ -509,6 +512,84 @@ export function Editor(props: Props) {
   };
 
   const todayKST = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+  // ── 날씨 (야외 운동·여행) ──
+  // 위치: 장소 칸 좌표 → (여행) 들른 곳 → 올린 사진의 찍은 곳 → (운동) AI가 읽은 장소 이름 검색 → 기록 날짜가 오늘이면 지금 위치
+  const coordsOf = (v: unknown): { lat: number; lng: number; name: string } | null => {
+    if (!v || typeof v !== "object") return null;
+    const o = v as { lat?: unknown; lng?: unknown; name?: unknown };
+    return typeof o.lat === "number" && typeof o.lng === "number" ? { lat: o.lat, lng: o.lng, name: String(o.name ?? "") } : null;
+  };
+  const hereNow = async (ask: boolean): Promise<{ lat: number; lng: number } | null> => {
+    if (!navigator.geolocation) return null;
+    try {
+      // 자동일 때는 이미 허락한 경우에만 (권한 창을 갑자기 띄우지 않게)
+      if (!ask && (await navigator.permissions?.query({ name: "geolocation" as PermissionName }))?.state !== "granted") return null;
+    } catch {
+      if (!ask) return null;
+    }
+    return new Promise((resolve) =>
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+        () => resolve(null),
+        { timeout: 10_000, maximumAge: 10 * 60_000 },
+      ),
+    );
+  };
+  /** 날씨를 넣는다. 돌려주는 값: 결과 안내 한 줄 */
+  const addWeather = async (kind: "exercise" | "travel", opts: { auto: boolean; placeName?: string }): Promise<string> => {
+    let doc = viewRef.current?.state.doc.toString() ?? text;
+    const meta = readMeta(doc) ?? {};
+    const today = todayKST();
+    const start = String((kind === "travel" ? meta.start : meta.date) ?? "").slice(0, 10) || today;
+    const end = kind === "travel" ? String(meta.end ?? "").slice(0, 10) || start : start;
+    let where: { lat: number; lng: number; name: string } | null = coordsOf(meta.place);
+    if (!where && kind === "travel" && Array.isArray(meta.places)) where = meta.places.map(coordsOf).find(Boolean) ?? null;
+    if (!where && photoGeo.current) where = { ...photoGeo.current, name: "사진 찍은 곳" };
+    let found: { name: string; lat: number; lng: number } | null = null;
+    if (!where && opts.placeName) {
+      try {
+        const r = await fetch(`/api/places?${new URLSearchParams({ q: opts.placeName })}`);
+        const j = (await r.json().catch(() => ({}))) as { results?: { name: string; lat?: number; lng?: number }[] };
+        const hit = j.results?.find((x) => x.lat !== undefined && x.lng !== undefined);
+        if (hit) where = found = { name: hit.name, lat: hit.lat!, lng: hit.lng! };
+      } catch {}
+    }
+    if (!where && start === today) {
+      const here = await hereNow(!opts.auto);
+      if (here) where = { ...here, name: "지금 있는 곳" };
+    }
+    if (!where) return kind === "travel" ? "들른 곳(좌표)이나 위치가 있는 사진이 없어 날씨는 못 넣었어요." : "장소를 몰라 날씨는 못 넣었어요. '장소 추가'로 장소를 넣고 '날씨 넣기'를 눌러 주세요.";
+    let days: WeatherDay[] = [];
+    try {
+      const r = await fetch(`/api/weather?${new URLSearchParams({ lat: where.lat.toFixed(4), lng: where.lng.toFixed(4), start, end })}`);
+      const j = (await r.json().catch(() => ({}))) as { days?: WeatherDay[]; error?: string };
+      if (!j.days?.length) return `날씨를 못 넣었어요: ${j.error ?? "자료 없음"}`;
+      days = j.days;
+    } catch {
+      return "날씨 서버에 연결하지 못했어요.";
+    }
+    doc = viewRef.current?.state.doc.toString() ?? doc;
+    try {
+      if (kind === "exercise") {
+        const w = weatherText(days[0]);
+        doc = setFields(doc, { weather: w, ...(found && !coordsOf(meta.place) ? { place: { name: found.name, lat: found.lat, lng: found.lng } } : {}) });
+      } else {
+        doc = upsertWeather(doc, weatherSection(days, where.name));
+      }
+    } catch {
+      return "앞머리를 읽지 못해 날씨를 넣지 못했어요.";
+    }
+    replaceDoc(doc, false);
+    return kind === "exercise" ? `날씨(${where.name || "장소"} 기준)도 넣었어요.` : `여행 날씨 ${days.length}일치를 넣었어요.`;
+  };
+  const weatherNow = async () => {
+    const doc = viewRef.current?.state.doc.toString() ?? text;
+    const kind = props.form === "travel" ? "travel" : /^exercise:/m.test(doc) ? "exercise" : null;
+    if (!kind) return;
+    setMessage({ kind: "info", text: "날씨를 찾는 중…" });
+    setMessage({ kind: "info", text: await addWeather(kind, { auto: false }) });
+  };
+
   // ── 공유받은 사진을 AI로 정리 ──
   // 쓰임새: 일기·음식·여행은 그대로, 건강 폴더의 운동 서식(exercise 칸)은 운동
   const analyzeKind = (doc: string): "exercise" | "food" | "travel" | "diary" | null => {
@@ -534,7 +615,7 @@ export function Editor(props: Props) {
     }
     if (!form.has("image")) return;
     setMessage({ kind: "info", text: "AI가 사진을 읽는 중…" });
-    let body: { off?: boolean; error?: string; analysis?: { fields: Record<string, FieldValue>; title: string; markdown: string } };
+    let body: { off?: boolean; error?: string; analysis?: { fields: Record<string, FieldValue>; title: string; markdown: string; outdoor?: boolean; place?: string } };
     try {
       const res = await fetch("/api/analyze", { method: "POST", body: form });
       body = await res.json().catch(() => ({ error: `AI 정리 실패 (${res.status})` }));
@@ -563,6 +644,10 @@ export function Editor(props: Props) {
     const compared = kind === "exercise" ? withComparison(doc) : null;
     if (compared) doc = compared.doc;
     replaceDoc(doc, false);
+    // 야외 운동·여행이면 그날 그곳의 날씨
+    let weatherNote = "";
+    if ((kind === "exercise" && (a.outdoor || isOutdoorExercise(fill.exercise ?? meta.exercise))) || kind === "travel")
+      weatherNote = await addWeather(kind as "exercise" | "travel", { auto: true, placeName: a.place });
     // 운동: 이름이 처음 그대로면 '날짜 운동종류'로 (예: 2026-11-27 러닝)
     if (kind === "exercise" && props.mode === "new" && typeof fill.exercise === "string") {
       const day = String(fill.date ?? meta.date ?? today).slice(0, 10);
@@ -571,9 +656,14 @@ export function Editor(props: Props) {
     }
     setMessage({
       kind: "info",
-      text: compared
-        ? `AI가 사진을 읽고 채웠어요. 지난 ${compared.prev.date} 기록과 비교도 넣었어요. 확인하고 저장하세요.`
-        : "AI가 사진을 읽고 채웠어요. 내용을 확인하고 저장하세요.",
+      text: [
+        "AI가 사진을 읽고 채웠어요.",
+        compared ? `지난 ${compared.prev.date} 기록과 비교도 넣었어요.` : "",
+        weatherNote,
+        "확인하고 저장하세요.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     });
   };
 
@@ -1039,6 +1129,7 @@ export function Editor(props: Props) {
               onAddPlace={props.places ? () => setPicker(true) : undefined}
               onAddCategory={props.manageCategories ? addCategory : undefined}
               onCompare={compareNow}
+              onWeather={weatherNow}
             />
           </div>
         )}

@@ -4,6 +4,7 @@ import {
   Activity,
   Banknote,
   CalendarDays,
+  CloudSun,
   CreditCard,
   Dumbbell,
   ExternalLink,
@@ -50,6 +51,8 @@ type Props = {
   onAddCategory?: (name: string) => Promise<string | null>;
   /** 운동: 같은 종류의 지난 기록과 비교한 영역을 본문에 넣는다 */
   onCompare?: () => void;
+  /** 야외 운동·여행: 그날 그곳의 날씨를 넣는다 */
+  onWeather?: () => void;
 };
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
@@ -276,7 +279,7 @@ function MapOpen({ p }: { p: unknown }) {
   );
 }
 
-export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddCategory, onCompare }: Props) {
+export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddCategory, onCompare, onWeather }: Props) {
   const meta = readMeta(text);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [newKey, setNewKey] = useState("");
@@ -531,6 +534,14 @@ export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddC
               </button>
             )}
           </div>
+          {onWeather && (
+            <div className="form-field weather-field">
+              {labelOf(CloudSun, "날씨")}
+              <button type="button" className="btn add-row" onClick={onWeather} title="여행 기간 동안 들른 곳(또는 사진 찍은 곳)의 날씨를 본문에 넣어요">
+                <CloudSun size={14} aria-hidden /> 여행 날씨 넣기
+              </button>
+            </div>
+          )}
           {tags}
         </div>
         {body("1일차, 2일차… 여행 이야기")}
@@ -542,6 +553,7 @@ export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddC
   const extra = Object.keys(meta).filter((k) => !METRICS[k] && !HEALTH_TEXT_KEYS.has(k) && k !== "condition");
   /** 운동 글 (운동 서식: exercise 칸이 있음) */
   const workout = "exercise" in meta;
+  const wPlace = meta.place && typeof meta.place === "object" ? (meta.place as { name?: unknown; lat?: unknown }) : null;
   return (
     <div className="meta-form">
       <div className="props">
@@ -553,6 +565,37 @@ export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddC
             <Text label="검진·병원" icon={Activity} value={meta.checkup} onChange={(v) => set({ checkup: v })} placeholder="예: 국가건강검진" />
           )}
         </div>
+        {workout && (
+          <>
+            {/* 장소: 야외 운동의 날씨 위치 (사진 찍은 곳·AI가 읽은 장소로도 채워진다) */}
+            <div className="form-field">
+              {labelOf(MapPin, "장소")}
+              {wPlace?.name ? (
+                <span className="place-chip">
+                  <MapPin size={14} aria-hidden /> {str(wPlace.name)}
+                  {wPlace.lat === undefined && <span className="muted small"> (좌표 없음)</span>}
+                  <button type="button" className="icon-btn" aria-label="장소 빼기" onClick={() => set({ place: null })}>
+                    <X size={14} aria-hidden />
+                  </button>
+                </span>
+              ) : null}
+              {onAddPlace && (
+                <button type="button" className="btn add-row" onClick={onAddPlace}>
+                  <MapPinPlus size={14} aria-hidden /> {wPlace?.name ? "장소 바꾸기" : "장소 추가"}
+                </button>
+              )}
+            </div>
+            <div className="form-field weather-field">
+              {labelOf(CloudSun, "날씨")}
+              {str(meta.weather) ? <span className="weather-value">{str(meta.weather)}</span> : null}
+              {onWeather && (
+                <button type="button" className="btn add-row" onClick={onWeather} title="그날 그 장소의 날씨를 넣어요 (야외 운동)">
+                  <CloudSun size={14} aria-hidden /> {str(meta.weather) ? "날씨 다시 받기" : "날씨 넣기"}
+                </button>
+              )}
+            </div>
+          </>
+        )}
         {(workout ? [...METRIC_GROUPS].sort((a, b) => Number(b.title === "운동") - Number(a.title === "운동")) : METRIC_GROUPS).map((g, gi) => {
           // 운동 글이면 운동 칸을 펼치고 혈압·혈당 등은 접는다 (값이 있으면 펼침)
           const filled = g.metrics.some((m) => meta[m.key] !== undefined && meta[m.key] !== null && meta[m.key] !== "");

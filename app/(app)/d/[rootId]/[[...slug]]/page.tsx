@@ -308,7 +308,7 @@ async function EditNote({
       fileId={entry.id}
       fileName={entry.name}
       checksum={note.checksum}
-      places={form === "travel" || form === "food"}
+      places={form === "travel" || form === "food" || form === "health"}
       form={form}
       manageCategories={index.root.can.addChildren}
       sharedPhotos={sharedPhotos}
@@ -381,7 +381,7 @@ async function NewNote({
       sharedPlace={shared === "place" && kind === "food"}
       sharedText={shared === "text"}
       insertPhoto={insertPhoto}
-      places={kind === "travel" || kind === "food"}
+      places={kind === "travel" || kind === "food" || kind === "health"}
       form={kind}
       manageCategories={kind === "spending" && index.root.can.addChildren}
       doneHref={kind === "diary" ? index.lib.base : undefined}

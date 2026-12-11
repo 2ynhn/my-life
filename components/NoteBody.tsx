@@ -1,4 +1,4 @@
-import { Activity, Banknote, CalendarDays, CreditCard, Dumbbell, ExternalLink, Folder, List, MapPin, Star, Store, Tag, Text, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Activity, Banknote, CalendarDays, CloudSun, CreditCard, Dumbbell, ExternalLink, Folder, List, MapPin, Star, Store, Tag, Text, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -29,6 +29,7 @@ const PROPS: Record<string, { label: string; icon: LucideIcon }> = {
   places: { label: "들른 곳", icon: MapPin },
   checkup: { label: "검진", icon: Activity },
   exercise: { label: "운동 종류", icon: Dumbbell },
+  weather: { label: "날씨", icon: CloudSun },
 };
 /** 보기에서 감추는 앞머리: 제목(큰 제목으로)·작성일(날짜와 같음)·태그(따로) */
 const HIDDEN_META = new Set(["title", "tags", "written"]);

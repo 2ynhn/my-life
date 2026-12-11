@@ -6375,3 +6375,12 @@ body:has(.editor) .tabbar {
   grid-column: 1 / -1;
   color: var(--fc, var(--accent));
 }
+
+/* 날씨 칸 */
+.weather-value {
+  align-self: center;
+  font-size: 0.875rem;
+}
+.weather-field .add-row {
+  justify-self: start;
+}
