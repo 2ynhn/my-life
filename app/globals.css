@@ -6367,3 +6367,11 @@ body:has(.editor) .tabbar {
   flex-direction: column;
   gap: 0.2rem;
 }
+
+/* 운동 폼: 지난 기록과 비교 버튼 */
+.compare-btn {
+  align-self: flex-start;
+  justify-self: start;
+  grid-column: 1 / -1;
+  color: var(--fc, var(--accent));
+}

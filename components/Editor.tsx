@@ -19,6 +19,7 @@ import { dateOf } from "@/lib/view-source";
 import { findMapUrl, type PlaceInfo } from "@/lib/map-link";
 import { ReceiptCamera } from "@/components/ReceiptCamera";
 import { addPlace, readBody, readMeta, setBody, setFields, type FieldValue } from "@/lib/frontmatter-edit";
+import { compareSection, exerciseNotes, exerciseTypes, previousOf, upsertCompare, type ExerciseNote } from "@/lib/exercise-compare";
 import { reverseName } from "@/lib/geo-name";
 import { imageFiles, prepareImage, uploadImage } from "@/lib/image-upload";
 import { tableResolver, type LinkTable } from "@/lib/markdown";
@@ -171,6 +172,29 @@ export function Editor(props: Props) {
   // 폼의 자동 완성: 이 일기장에서 자주 쓴 키워드·사람·가게·결제 수단
   // 기기 사본이 있으면 그것으로 바로 (서버가 글을 다 읽지 않게)
   const localData = useLocal();
+  // 운동 기록들 (기기 사본): 같은 종류의 지난 기록과 비교, AI에게 쓰던 종류 이름 알려 주기
+  // 공유 사진 처리는 첫 그리기 때 시작하므로 늘 최신 사본을 보도록 ref로
+  const localDataRef = useRef(localData);
+  localDataRef.current = localData;
+  const exerciseHistory = (): ExerciseNote[] => {
+    const data = localDataRef.current;
+    if (!data) return [];
+    return exerciseNotes(
+      data.tree.entries
+        .filter((e) => e.k === "f" && e.md)
+        .flatMap((e) => {
+          const t = data.texts.get(e.id);
+          return t ? [{ id: e.id, name: e.n, text: t.t }] : [];
+        }),
+    );
+  };
+  /** 같은 종류의 지난 기록이 있으면 비교 영역을 넣는다(있으면 바꾼다). 없으면 null */
+  const withComparison = (doc: string): { doc: string; prev: ExerciseNote } | null => {
+    const meta = readMeta(doc) ?? {};
+    const prev = previousOf(exerciseHistory(), meta.exercise, String(meta.date ?? "").slice(0, 10), props.mode === "edit" ? props.fileId : undefined);
+    const section = prev ? compareSection(meta, prev) : null;
+    return prev && section ? { doc: upsertCompare(doc, section), prev } : null;
+  };
   // 사본에 글이 들어올 때마다(묶음 단위) 다시 계산한다. 글자 칠 때마다는 아니다
   const localVer = localData ? localVersion() : -1;
   useEffect(() => {
@@ -497,6 +521,8 @@ export function Editor(props: Props) {
     if (!kind) return;
     const form = new FormData();
     form.set("kind", kind);
+    // 운동: 지금까지 쓴 종류 이름을 알려 같은 운동은 같은 이름으로 (지난 기록과 비교하려면)
+    if (kind === "exercise") form.set("types", JSON.stringify(exerciseTypes(exerciseHistory())));
     let total = 0;
     for (const b of blobs.slice(0, 3)) {
       try {
@@ -533,6 +559,9 @@ export function Editor(props: Props) {
       if (kind === "diary" && a.title && !readBody(doc).heading) doc = setBody(doc, { heading: a.title });
     } catch {}
     if (a.markdown) doc = `${doc.trimEnd()}\n\n${a.markdown}\n`;
+    // 운동: 같은 종류의 지난 기록과 비교한 영역
+    const compared = kind === "exercise" ? withComparison(doc) : null;
+    if (compared) doc = compared.doc;
     replaceDoc(doc, false);
     // 운동: 이름이 처음 그대로면 '날짜 운동종류'로 (예: 2026-11-27 러닝)
     if (kind === "exercise" && props.mode === "new" && typeof fill.exercise === "string") {
@@ -540,7 +569,24 @@ export function Editor(props: Props) {
       const first = props.defaultName;
       setName((n) => (n === first ? `${day} ${fill.exercise}` : n));
     }
-    setMessage({ kind: "info", text: "AI가 사진을 읽고 채웠어요. 내용을 확인하고 저장하세요." });
+    setMessage({
+      kind: "info",
+      text: compared
+        ? `AI가 사진을 읽고 채웠어요. 지난 ${compared.prev.date} 기록과 비교도 넣었어요. 확인하고 저장하세요.`
+        : "AI가 사진을 읽고 채웠어요. 내용을 확인하고 저장하세요.",
+    });
+  };
+
+  // 운동 폼의 '지난 기록과 비교' 버튼: 지금 칸 값으로 비교 영역을 넣거나 새로 고친다
+  const compareNow = () => {
+    const doc = viewRef.current?.state.doc.toString() ?? text;
+    const meta = readMeta(doc) ?? {};
+    const type = String(meta.exercise ?? "").trim();
+    if (!type) return setMessage({ kind: "info", text: "운동 종류를 먼저 적어 주세요." });
+    const compared = withComparison(doc);
+    if (!compared) return setMessage({ kind: "info", text: `같은 종류(${type})의 지난 기록이 없거나, 비교할 숫자가 없어요.` });
+    replaceDoc(compared.doc, false);
+    setMessage({ kind: "info", text: `지난 ${compared.prev.date} ${type} 기록과 비교한 내용을 본문에 넣었어요.` });
   };
 
   // 공유받은 글·링크: 본문 끝에 (운동 기록으로 고른 경우 등)
@@ -992,6 +1038,7 @@ export function Editor(props: Props) {
               suggestions={suggestions}
               onAddPlace={props.places ? () => setPicker(true) : undefined}
               onAddCategory={props.manageCategories ? addCategory : undefined}
+              onCompare={compareNow}
             />
           </div>
         )}

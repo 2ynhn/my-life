@@ -7,6 +7,7 @@ import {
   CreditCard,
   Dumbbell,
   ExternalLink,
+  GitCompareArrows,
   Folder,
   Hash,
   List,
@@ -47,6 +48,8 @@ type Props = {
   onAddPlace?: () => void;
   /** 분류를 목록에 더한다 (권한이 있을 때만). 실패하면 오류 문구 */
   onAddCategory?: (name: string) => Promise<string | null>;
+  /** 운동: 같은 종류의 지난 기록과 비교한 영역을 본문에 넣는다 */
+  onCompare?: () => void;
 };
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
@@ -273,7 +276,7 @@ function MapOpen({ p }: { p: unknown }) {
   );
 }
 
-export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddCategory }: Props) {
+export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddCategory, onCompare }: Props) {
   const meta = readMeta(text);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [newKey, setNewKey] = useState("");
@@ -568,6 +571,11 @@ export function MetaForm({ kind, text, onChange, suggestions, onAddPlace, onAddC
               </legend>
               {open && (
                 <div className="form-grid metrics-grid">
+                  {workout && g.title === "운동" && onCompare && (
+                    <button type="button" className="btn add-row compare-btn" onClick={onCompare} title="같은 종류의 바로 전 기록과 시간·거리·심박 등을 비교해 본문에 넣어요">
+                      <GitCompareArrows size={15} aria-hidden /> 지난 기록과 비교
+                    </button>
+                  )}
                   {g.metrics.map((m) => (
                     <Text
                       key={m.key}

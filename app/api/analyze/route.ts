@@ -52,7 +52,13 @@ export async function POST(req: Request) {
     const images: AnalyzeImage[] = await Promise.all(
       files.map(async (f) => ({ data: new Uint8Array(await f.arrayBuffer()), type: f.type as AnalyzeImage["type"] })),
     );
-    return json({ analysis: await analyzeImages(creds.apiKey, creds.model, kind, images, todayKST()) });
+    // 지금까지 쓴 운동 종류 (같은 운동은 같은 이름으로 쓰게)
+    let types: string[] = [];
+    try {
+      const raw = JSON.parse(String(form?.get("types") ?? "[]"));
+      if (Array.isArray(raw)) types = raw.map((t) => String(t).replace(/[\n\r,]/g, " ").trim().slice(0, 20)).filter(Boolean).slice(0, 30);
+    } catch {}
+    return json({ analysis: await analyzeImages(creds.apiKey, creds.model, kind, images, todayKST(), types) });
   } catch (e) {
     if (e instanceof AiError) return json({ error: e.message }, 502);
     console.error("[analyze]", e);

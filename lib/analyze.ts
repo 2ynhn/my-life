@@ -97,7 +97,15 @@ const SYSTEM = `당신은 사용자의 개인 기록장(마크다운) 작성을 
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\r\t]/g, " ").trim().slice(0, max);
 const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
 
-export async function analyzeImages(apiKey: string, model: AiModel, kind: AnalyzeKind, images: AnalyzeImage[], today: string): Promise<Analysis> {
+export async function analyzeImages(
+  apiKey: string,
+  model: AiModel,
+  kind: AnalyzeKind,
+  images: AnalyzeImage[],
+  today: string,
+  /** 운동: 지금까지 쓴 종류 이름 (같은 운동이면 이 이름을 그대로 쓰게) */
+  knownTypes: string[] = [],
+): Promise<Analysis> {
   const spec = SCHEMAS[kind];
   const raw = await askJson<Record<string, unknown>>(apiKey, model, {
     system: SYSTEM,
@@ -110,7 +118,20 @@ export async function analyzeImages(apiKey: string, model: AiModel, kind: Analyz
         type: "image" as const,
         source: { type: "base64" as const, media_type: img.type, data: Buffer.from(img.data).toString("base64") },
       })),
-      { type: "text", text: `오늘: ${today}\n${spec.ask}` },
+      {
+        type: "text",
+        text: [
+          `오늘: ${today}`,
+          spec.ask,
+          kind === "exercise"
+            ? `운동 종류는 실내·실외를 구분해 주세요 (예: 트레드밀 ↔ 야외달리기, 실내자전거 ↔ 자전거).${
+                knownTypes.length ? ` 지금까지 쓴 종류: ${knownTypes.join(", ")}. 이 중 같은 운동이면 그 이름을 글자 그대로 쓰고, 처음 하는 운동일 때만 새 이름을 쓰세요.` : ""
+              }`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      },
     ],
   });
   const fields: Analysis["fields"] = {};
