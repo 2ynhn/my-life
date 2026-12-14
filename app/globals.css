@@ -6384,3 +6384,12 @@ body:has(.editor) .tabbar {
 .weather-field .add-row {
   justify-self: start;
 }
+
+/* 앰버(Amber) 표시 */
+.amber-mark {
+  flex: none;
+  display: block;
+}
+.login-card .amber-mark {
+  margin: 0 auto 0.5rem;
+}

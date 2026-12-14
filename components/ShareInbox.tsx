@@ -84,7 +84,7 @@ export function ShareInbox({ rootId, targets, retry }: { rootId: string | null; 
           <p className="muted">공유받은 내용이 없어요.</p>
         )}
         <p className="muted small">
-          휴대폰(안드로이드 크롬)에 my-life를 홈 화면에 설치하면, 갤러리·쇼핑 앱의 <b>공유하기</b> 목록에 my-life가 나옵니다. 사진은 구매(영수증
+          휴대폰(안드로이드 크롬)에 Amber를 홈 화면에 설치하면, 갤러리·쇼핑 앱의 <b>공유하기</b> 목록에 Amber가 나옵니다. 사진은 구매(영수증
           읽기)·일기·음식·여행·운동 중 넣을 곳을 고르고, 글이나 링크는 오늘 일기에 한 줄로 남기거나 운동 기록으로 넣을 수 있어요. 네이버 지도·카카오맵에서 장소를 공유하면 그 가게의 음식 기록이 바로 열려요. (아이폰은 아직 이 기능을 지원하지 않아요)
         </p>
         <Link className="btn" href="/">

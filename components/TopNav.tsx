@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, BookHeart } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { AmberMark } from "@/components/AmberMark";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { featureByName, featureOf } from "@/lib/features";
@@ -65,7 +66,7 @@ export function TopNav() {
     if (!title) return null;
     return (
       <Link href="/" className="brand">
-        <BookHeart size={20} strokeWidth={1.75} aria-hidden />
+        <AmberMark size={22} />
         {title}
       </Link>
     );

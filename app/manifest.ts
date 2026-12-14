@@ -4,16 +4,17 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "my-life",
-    short_name: "my-life",
-    description: "Google Drive에 저장한 일기장",
+    // 앱 이름은 앰버(Amber). Drive 폴더 이름(my-life)은 그대로
+    name: "Amber",
+    short_name: "Amber",
+    description: "시간과 기억을 담아 두는 내 기록장 (Google Drive에 저장)",
     lang: "ko",
     start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#f6f7f3",
     theme_color: "#f6f7f3",
-    // 휴대폰 '공유하기' 목록에 my-life가 나온다 (안드로이드 크롬에 설치했을 때). 받는 쪽은 public/sw.js
+    // 휴대폰 '공유하기' 목록에 Amber가 나온다 (안드로이드 크롬에 설치했을 때). 받는 쪽은 public/sw.js
     share_target: {
       action: "/share-target",
       method: "POST",

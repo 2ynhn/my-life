@@ -79,7 +79,7 @@ export function FoodView({ src }: { src: ViewSource }) {
     return (
       <section className="food empty">
         <p className="muted small">
-          아직 음식 기록이 없어요. <b>새 글</b>에서 식당·메뉴·가격을 적거나, 휴대폰 갤러리에서 음식 사진을 <b>공유 → my-life → 음식</b>으로 보내면 찍은
+          아직 음식 기록이 없어요. <b>새 글</b>에서 식당·메뉴·가격을 적거나, 휴대폰 갤러리에서 음식 사진을 <b>공유 → Amber → 음식</b>으로 보내면 찍은
           날짜와 장소가 자동으로 들어가요.
         </p>
       </section>

@@ -3,11 +3,11 @@ import "./globals.css";
 import { SwRegister } from "@/components/SwRegister";
 
 export const metadata: Metadata = {
-  title: { default: "my-life", template: "%s · my-life" },
+  title: { default: "Amber", template: "%s · Amber" },
   description: "Google Drive에 저장한 일기 보기",
   robots: { index: false, follow: false },
   // iOS 홈 화면에 추가했을 때 주소창 없이 열리게
-  appleWebApp: { capable: true, title: "my-life", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Amber", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
