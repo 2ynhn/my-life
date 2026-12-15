@@ -6393,3 +6393,15 @@ body:has(.editor) .tabbar {
 .login-card .amber-mark {
   margin: 0 auto 0.5rem;
 }
+
+/* 로그인 로고 (AMBer 워드마크) */
+.login-logo {
+  margin: 0 0 0.5rem;
+  line-height: 0;
+}
+.login-logo img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}

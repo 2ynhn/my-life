@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AmberMark } from "@/components/AmberMark";
 import { redirect } from "next/navigation";
 import { signIn } from "@/auth";
 import { ClearLocal } from "@/components/ClearLocal";
@@ -31,8 +30,11 @@ export default async function LoginPage({
       {/* 다시 로그인(같은 사람, 토큰 만료)일 때는 사본을 남겨 둔다 */}
       {!reauth && <ClearLocal />}
       <div className="login-card">
-        <AmberMark size={56} />
-        <h1>Amber</h1>
+        <h1 className="login-logo">
+          {/* 로고: AMBer 워드마크 (M이 호박 보석 화살표) — design/logo */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/amber-wordmark.svg" alt="Amber" width={230} height={93} />
+        </h1>
         <p className="muted">시간과 기억을 담아 두는 내 기록장 · 내 Google Drive에 저장돼요</p>
         {error && <p className="alert">{ERRORS[error] ?? "로그인에 실패했습니다. 다시 시도하세요."}</p>}
         {reauth && <p className="alert">Drive 연결이 끊겼습니다. 다시 로그인해 주세요.</p>}

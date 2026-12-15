@@ -1,6 +1,6 @@
 # Amber (앰버)
 
-> 앱 이름은 **Amber(앰버)** — 시간과 기억을 가둔 보석(호박). 아이콘: 깎은 호박 보석 (`app/icon.png`, `public/icon-*.png`, 앱 안 표시는 `public/amber-mark.png`). 저장소·코드·Drive 폴더 이름은 `my-life` 그대로입니다.
+> 앱 이름은 **Amber(앰버)** — 시간과 기억을 가둔 보석(호박). 로고: Montserrat로 쓴 AMBer, M은 깎은 호박 보석으로 된 아래 화살표 (원본과 만드는 스크립트는 `design/logo`). 아이콘은 `app/icon.png`·`app/apple-icon.png`·`public/icon-*.png`, 앱 안 표시는 `public/amber-mark.svg`, 로그인 화면은 `public/amber-wordmark.svg`. 저장소·코드·Drive 폴더 이름은 `my-life` 그대로입니다.
 
 각자의 Google Drive에 있는 `my-life` 폴더의 마크다운 일기를 웹에서 읽고 쓰는 앱입니다.
 옵시디언 없이 Drive를 저장소(DB)처럼 씁니다. 하나의 주소에서 여러 사람이 **각자 자기 Drive**로 씁니다.
