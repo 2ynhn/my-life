@@ -57,9 +57,9 @@ const textPrefix = (email: string) => `text\n${email}\n`;
 /** 로그아웃·다른 사람 로그인: 기기에 받아 둔 것을 모두 지운다 */
 export async function clearLocal(): Promise<void> {
   states.clear();
-  // 서비스 워커가 받아 둔 사진도 (로그아웃하면 이 기기에 남기지 않는다)
+  // 서비스 워커가 받아 둔 사진·화면도 (로그아웃하면 이 기기에 남기지 않는다)
   try {
-    await caches.delete("my-life-files");
+    await Promise.all(["my-life-files", "my-life-pages"].map((c) => caches.delete(c)));
   } catch {}
   const d = await db().catch(() => null);
   d?.close();
