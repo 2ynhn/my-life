@@ -682,6 +682,29 @@ async function patchMeta(user: DriveUser, id: string, body: Record<string, unkno
   });
 }
 
+/**
+ * 같은 글을 두 번 만들지 않게: 이 폴더에 방금(10분 안) 같은 내용으로 만든 같은 이름(자동 이름이면 이름-2 …)의 글이 있으면 그 id.
+ * (저장 중에 앱을 닫거나 화면을 새로 불러오면 대기열이 같은 저장을 다시 보낼 수 있다. 목록 캐시가 아니라 Drive에 바로 묻는다)
+ */
+export async function recentSameNote(index: DriveIndex, folderId: string, base: string, text: string): Promise<string | null> {
+  const md5 = createHash("md5").update(text, "utf8").digest("hex");
+  const params = new URLSearchParams({
+    q: `'${q(folderId)}' in parents and trashed = false`,
+    fields: "files(id,name,md5Checksum,modifiedTime)",
+    pageSize: "1000",
+  });
+  const res = await driveFetch(index.user, `${API.drive}/files?${params}`);
+  const files = ((await res.json()) as { files?: { id: string; name: string; md5Checksum?: string; modifiedTime?: string }[] }).files ?? [];
+  const since = Date.now() - 10 * 60_000;
+  const lower = base.toLowerCase();
+  const hit = files.find((f) => {
+    const n = f.name.toLowerCase();
+    const sameName = n === `${lower}.md` || (n.startsWith(`${lower}-`) && /^-\d+\.md$/.test(n.slice(lower.length)));
+    return sameName && f.md5Checksum === md5 && Date.parse(f.modifiedTime ?? "") > since;
+  });
+  return hit?.id ?? null;
+}
+
 export async function createFile(index: DriveIndex, folder: FolderEntry, name: string, text: string): Promise<string> {
   const created = await createRaw(index.user, folder.id, name, text, "text/markdown");
   const entry = addToIndex(index, folder, created, { name, mimeType: "text/markdown", size: new TextEncoder().encode(text).length });

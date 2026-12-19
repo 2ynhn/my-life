@@ -57,6 +57,10 @@ const textPrefix = (email: string) => `text\n${email}\n`;
 /** 로그아웃·다른 사람 로그인: 기기에 받아 둔 것을 모두 지운다 */
 export async function clearLocal(): Promise<void> {
   states.clear();
+  // 서비스 워커가 받아 둔 사진도 (로그아웃하면 이 기기에 남기지 않는다)
+  try {
+    await caches.delete("my-life-files");
+  } catch {}
   const d = await db().catch(() => null);
   d?.close();
   dbPromise = null;
@@ -195,14 +199,49 @@ export function setPendingJobs(email: string, rootId: string, jobs: PendingJob[]
 /** 동기화로 진짜 목록을 받았으면 저장이 끝난 임시 항목은 뺀다 */
 function dropDonePending(key: string) {
   const list = pendings.get(key);
-  if (!list) return;
+  const base = states.get(key);
+  if (!list || !base) return;
   let changed = false;
-  for (const [id, pend] of list)
-    if (pend.done) {
+  for (const [id, pend] of list) {
+    if (!pend.done) continue;
+    // 서버 목록이 아직 늦게 올 수 있어, 같은 폴더·같은 이름의 진짜 항목이 생겼을 때만 뺀다 (없으면 2분 뒤 setPendingJobs가 정리)
+    const file = pend.entries.at(-1)!;
+    const real = base.tree.entries.some((e) => e.k === "f" && e.n.toLowerCase() === file.n.toLowerCase() && (e.p === file.p || isPendingId(file.p ?? "")));
+    if (real) {
       list.delete(id);
       changed = true;
     }
+  }
   if (changed) pendingStamp++;
+}
+
+// ───────────── 바로 반영 (Drive 결과를 기다리지 않고 사본부터) ─────────────
+
+/** 사본을 서버와 다시 맞추라고 알린다 (LocalProvider가 받는다) */
+export const requestLocalSync = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("my-life:sync"));
+};
+
+function editTree(email: string, rootId: string, change: (entries: LocalEntry[]) => LocalEntry[]) {
+  const key = keyOf(email, rootId);
+  const state = states.get(key);
+  if (!state) return;
+  const tree = { ...state.tree, entries: change(state.tree.entries) };
+  states.set(key, build(tree, state.texts));
+  notify();
+  // 기기에도 바로 써 둔다 (곧바로 창을 새로 열어도 바뀐 목록으로)
+  void tx("readwrite", (s) => void s.put(tree, treeKey(email, rootId)));
+}
+
+/** 휴지통으로 보낸 글: 사본에서 바로 뺀다 */
+export function removeLocalEntry(email: string, rootId: string, id: string) {
+  editTree(email, rootId, (entries) => entries.filter((e) => e.id !== id));
+}
+
+/** 이름을 바꾼 글: 사본의 이름·주소를 바로 바꾼다 (Drive id는 그대로) */
+export function renameLocalEntry(email: string, rootId: string, id: string, name: string, href: string) {
+  const stem = name.replace(/\.md$/i, "");
+  editTree(email, rootId, (entries) => entries.map((e) => (e.id === id ? { ...e, n: name.endsWith(".md") ? name : `${name}.md`, s: stem, h: href } : e)));
 }
 
 /** 주소 비교용: 퍼센트 인코딩을 풀고 끝의 / 를 뗀다 */
@@ -265,10 +304,16 @@ export function openLocal(email: string, rootId: string): Promise<void> {
 }
 
 /** 기기에 둔 것을 먼저 꺼내 보여 주고, 서버에서 바뀐 것만 받아 온다 (같은 일기장은 한 번에 하나만) */
+const again = new Set<string>();
+
 export function syncLocal(email: string, rootId: string): Promise<void> {
   const key = keyOf(email, rootId);
   const current = running.get(key);
-  if (current) return current;
+  // 이미 맞추는 중이면, 그게 끝난 뒤 한 번 더 (그사이 바꾼 것 — 이름 바꾸기·새 글 등 — 이 늦게 온 옛 목록에 덮이지 않게)
+  if (current) {
+    again.add(key);
+    return current;
+  }
   const job = (async () => {
     if (!states.has(key)) {
       const saved = await loadSaved(email, rootId);
@@ -311,7 +356,10 @@ export function syncLocal(email: string, rootId: string): Promise<void> {
     }
   })()
     .catch((e) => console.warn("[local] sync", e))
-    .finally(() => running.delete(key));
+    .finally(() => {
+      running.delete(key);
+      if (again.delete(key)) void syncLocal(email, rootId);
+    });
   running.set(key, job);
   return job;
 }

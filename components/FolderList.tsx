@@ -20,6 +20,7 @@ export function FolderList({
   notes,
   years,
   showJump,
+  pendingRows = true,
   list,
 }: {
   folderId: string;
@@ -28,13 +29,15 @@ export function FolderList({
   years: string[] | null;
   /** 여행은 위 타임라인에 따로 있어 목록 위 점프는 뺀다 */
   showJump: boolean;
+  /** 저장 중인 새 글 줄(대기열 기준). 사본으로 그린 목록은 그 글이 이미 목록에 있어 끈다 */
+  pendingRows?: boolean;
   /** 글 목록 자리 (서버는 내용을 읽는 동안 Suspense로 감싼다) */
   list: React.ReactNode;
 }) {
   if (!folders.length && !notes.length)
     return (
       <>
-        <PendingNotes folderId={folderId} />
+        {pendingRows && <PendingNotes folderId={folderId} />}
         <p className="muted">비어 있는 폴더입니다.</p>
       </>
     );
@@ -54,7 +57,7 @@ export function FolderList({
           ))}
         </ul>
       )}
-      <PendingNotes folderId={folderId} />
+      {pendingRows && <PendingNotes folderId={folderId} />}
       {years && showJump && <YearJump years={years} prefix="y" />}
       {notes.length > 0 && list}
     </div>

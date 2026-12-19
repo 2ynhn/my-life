@@ -60,20 +60,22 @@ export function canPreview(local: LocalState | null, pathname: string, search: s
   return entry.k === "d" || (!!entry.md && local.texts.has(entry.id));
 }
 
-export function PreviewFor({ pathname, search }: { pathname: string; search: string }) {
+export function PreviewFor({ pathname, search, live = false }: { pathname: string; search: string; live?: boolean }) {
   const local = useLocal();
   if (!local || !canPreview(local, pathname, search)) return <PageSkeleton />;
   const entry = local.byHref.get(normHref(pathname))!;
   const sp = new URLSearchParams(search);
+  // live: 사본 우선 화면(서버를 기다리는 자리표시가 아님)
+  const busy = live ? undefined : true;
   if (!entry.p && sp.has("view"))
     return (
-      <div className="local-preview" aria-busy="true">
+      <div className="local-preview" aria-busy={busy}>
         <LocalRootView view={sp.get("view") as RootViewName} search={search} />
       </div>
     );
   if (!entry.p)
     return (
-      <div className="local-preview" aria-busy="true">
+      <div className="local-preview" aria-busy={busy}>
         <Home data={homeDataOf(local, entry)} />
       </div>
     );
@@ -81,13 +83,13 @@ export function PreviewFor({ pathname, search }: { pathname: string; search: str
   const feature = local.tree.kinds[topOf(local, entry).id] ?? undefined;
   if (entry.k === "d")
     return (
-      <div className="local-preview feature-scope" data-feature={feature} aria-busy="true">
+      <div className="local-preview feature-scope" data-feature={feature} aria-busy={busy}>
         <FolderPreview local={local} folder={entry} params={new URLSearchParams(search)} />
       </div>
     );
   const text = local.texts.get(entry.id)!.t;
   return (
-    <div className="local-preview feature-scope" data-feature={feature} aria-busy="true">
+    <div className="local-preview feature-scope" data-feature={feature} aria-busy={busy}>
       {/* 버튼도 서버를 기다리지 않는다 (Drive 권한은 받아 둔 목록 그대로) */}
       <div className="note-layout">
         <div className="note-main">
@@ -156,13 +158,14 @@ function compare(a: LocalEntry, b: LocalEntry) {
 function FolderPreview({ local, folder, params }: { local: LocalState; folder: LocalEntry; params: URLSearchParams }) {
   const feature = local.tree.kinds[topOf(local, folder).id] ?? null;
   const kind = feature === "diary" ? null : feature;
-  // 저장 중인 새 글은 목록 위 '저장 중' 줄(PendingNotes)이 따로 보여 준다
-  const items = visible(local, folder.id).filter((e) => !isPendingId(e.id)).sort(compare);
+  // 저장 중인 새 글도 목록에 바로 (요약 자리에 '저장 중…', 누르면 저장이 끝난 뒤 열림)
+  const items = visible(local, folder.id).sort(compare);
   const notes: NoteItem[] = items.filter((e) => e.k === "f").map((e) => ({ id: e.id, href: e.h, slug: e.s }));
   const summaries = new Map<string, string>();
   for (const n of notes) {
     const t = local.texts.get(n.id);
-    if (t) summaries.set(n.id, noteSummary(t.t, n.slug, kind));
+    if (isPendingId(n.id)) summaries.set(n.id, "저장 중…");
+    else if (t) summaries.set(n.id, noteSummary(t.t, n.slug, kind));
   }
   const years = noteYears(notes);
   // 유형이 정해진 폴더: '서식' 버튼(_templates/<최상위 폴더>.md). 유형이 없는 폴더: 새 글에서 유형 고르기
@@ -201,6 +204,7 @@ function FolderPreview({ local, folder, params }: { local: LocalState; folder: L
         notes={notes}
         years={years}
         showJump={kind !== "travel"}
+        pendingRows={false}
         list={<NoteList notes={notes} summaries={summaries} years={years} />}
       />
     </>

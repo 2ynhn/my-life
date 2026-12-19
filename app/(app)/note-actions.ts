@@ -6,6 +6,7 @@ import {
   DriveError,
   checkNoteName,
   createFile,
+  recentSameNote,
   createFolder,
   fileChecksum,
   getIndex,
@@ -148,6 +149,12 @@ export async function createNote(
   // 이름 검사를 먼저 해서, 실패할 때 빈 폴더만 남는 일이 없게 한다 (새 폴더는 비어 있으니 겹칠 이름도 없다)
   const into = needFolder ? { ...folder, children: [] } : target;
   const base = String(rawName ?? "").trim().replace(/\.md$/i, "").trim();
+  // 같은 저장이 두 번 온 것이면(저장 중에 앱을 닫았다 열어 대기열이 다시 보냄 등) 새로 만들지 않고 방금 만든 글로.
+  // 이름 검사보다 먼저 (첫 저장이 이미 목록에 있으면 '같은 이름이 있다'로 실패하지 않게)
+  if (!needFolder && base) {
+    const same = await recentSameNote(index, target.id, base, text).catch(() => null);
+    if (same) return { ok: true, href: await freshHref(index, same, hrefFor(folder), true) };
+  }
   const checked = checkNoteName(autoName === true && base ? uniqueName(into, base, ".md") : base, into);
   if ("error" in checked) return { ok: false, error: checked.error };
 

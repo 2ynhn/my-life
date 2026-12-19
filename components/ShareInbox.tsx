@@ -8,6 +8,7 @@ import { quickNote } from "@/app/(app)/note-actions";
 import { readExif } from "@/lib/exif";
 import { findMapUrl } from "@/lib/map-link";
 import { clearShared, peekShared } from "@/lib/share-store";
+import { requestLocalSync } from "@/lib/local-store";
 
 // 휴대폰 '공유하기'로 받은 것을 어디에 넣을지 고른다.
 // 이미지: 구매(영수증으로 읽기) · 일기(오늘 일기에 사진) · 음식 · 여행(최근 여행이나 새 여행에 사진) · 운동(건강 폴더에 운동 기록).
@@ -225,7 +226,10 @@ export function ShareInbox({ rootId, targets, retry }: { rootId: string | null; 
                 start(async () => {
                   const res = await quickNote(rootId, text).catch(() => ({ ok: false as const, error: "서버에 연결하지 못했습니다." }));
                   setResult(res);
-                  if (res.ok) await clearShared("text");
+                  if (res.ok) {
+                    await clearShared("text");
+                    requestLocalSync();
+                  }
                 })
               }
             >

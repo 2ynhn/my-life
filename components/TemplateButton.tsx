@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createFolderTemplate } from "@/app/(app)/note-actions";
+import { requestLocalSync } from "@/lib/local-store";
 
 /**
  * 유형이 정해진 폴더의 서식(_templates/<최상위 폴더 이름>.md) 고치기. 있으면 바로 편집기로,
@@ -49,7 +50,10 @@ export function TemplateButton({
           setError(null);
           try {
             const res = await createFolderTemplate(rootId, folderId);
-            if (res.ok) router.push(`${res.href}?mode=edit`);
+            if (res.ok) {
+              requestLocalSync();
+              router.push(`${res.href}?mode=edit`);
+            }
             else setError(res.error);
           } catch {
             setError("서버에 연결하지 못했습니다.");

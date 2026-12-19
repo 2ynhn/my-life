@@ -4,6 +4,7 @@ import { FolderPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createFolderIn } from "@/app/(app)/note-actions";
+import { requestLocalSync } from "@/lib/local-store";
 
 /** 이 폴더 안에 새 폴더 (Drive 권한이 허락할 때만 보인다) */
 export function NewFolderButton({ rootId, folderId }: { rootId: string; folderId: string }) {
@@ -25,7 +26,10 @@ export function NewFolderButton({ rootId, folderId }: { rootId: string; folderId
           setError(null);
           try {
             const res = await createFolderIn(rootId, folderId, name);
-            if (res.ok) router.push(res.href);
+            if (res.ok) {
+              requestLocalSync();
+              router.push(res.href);
+            }
             else setError(res.error);
           } catch {
             setError("서버에 연결하지 못했습니다.");

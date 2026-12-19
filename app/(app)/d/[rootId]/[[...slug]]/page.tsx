@@ -1,6 +1,7 @@
 import { givenNoteName } from "@/lib/note-name";
 import { GraphJump, LocalGraph } from "@/components/LocalGraph";
 import { FreshNote } from "@/components/FreshNote";
+import { LocalFirst } from "@/components/LocalFirst";
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -159,18 +160,26 @@ export default async function EntryPage({ params, searchParams }: Props) {
   }
 
   // 첫 화면은 경로 표시 없이 바로 카드
-  if (entry.kind === "folder" && !entry.parent) return <Folder folder={entry} index={index} />;
+  // 사본이 있으면 사본으로 (LocalFirst), 없으면 이 서버 화면
+  if (entry.kind === "folder" && !entry.parent)
+    return (
+      <LocalFirst>
+        <Folder folder={entry} index={index} />
+      </LocalFirst>
+    );
 
   // 쓰임새(일기·구매·여행·건강·음식)마다 강조색: 이 범위 안의 칩·버튼·링크가 그 색 (globals.css [data-feature])
   const feature = await featureOf(index, entry);
   return (
-    <div className="feature-scope" data-feature={feature ?? undefined}>
-      {entry.kind === "folder" ? (
-        <Folder folder={entry} index={index} spend={spend} range={range} />
-      ) : (
-        <Note entry={entry} index={index} />
-      )}
-    </div>
+    <LocalFirst>
+      <div className="feature-scope" data-feature={feature ?? undefined}>
+        {entry.kind === "folder" ? (
+          <Folder folder={entry} index={index} spend={spend} range={range} />
+        ) : (
+          <Note entry={entry} index={index} />
+        )}
+      </div>
+    </LocalFirst>
   );
 }
 

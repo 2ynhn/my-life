@@ -4,6 +4,7 @@ import { ArrowUp, LoaderCircle, PenLine } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { quickNote } from "@/app/(app)/note-actions";
+import { requestLocalSync } from "@/lib/local-store";
 
 // 첫 화면 '지금 한 줄': 오늘 일기 끝에 시간과 함께 붙인다
 export function QuickNote({ rootId }: { rootId: string }) {
@@ -16,7 +17,10 @@ export function QuickNote({ rootId }: { rootId: string }) {
       try {
         const res = await quickNote(rootId, text);
         setResult(res);
-        if (res.ok) setText("");
+        if (res.ok) {
+          setText("");
+          requestLocalSync();
+        }
       } catch {
         setResult({ ok: false, error: "서버에 연결하지 못했습니다." });
       }

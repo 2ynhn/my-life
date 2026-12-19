@@ -29,6 +29,10 @@ export type Job = {
   autoName?: boolean;
   state: "waiting" | "sending" | "failed";
   error?: string;
+  /** 보내기 시작한 때 */
+  sentAt?: number;
+  /** 이때까지는 다시 보내지 않는다 (창을 닫거나 새로 불러올 때 보내던 중이었던 것: 그 요청이 서버에서 끝날 시간을 준다) */
+  notBefore?: number;
 };
 
 export type JobResult =
@@ -54,6 +58,7 @@ export function writeDraft(key: string, draft: Draft | null) {
 }
 
 let jobs: Job[] | null = null;
+const RESEND_AFTER_MS = 20_000;
 const listeners = new Set<() => void>();
 const resultListeners = new Set<(job: Job, result: JobResult) => void>();
 
@@ -61,8 +66,13 @@ function load(): Job[] {
   if (jobs) return jobs;
   try {
     const raw = localStorage.getItem(KEY);
-    // 보내던 중에 창이 닫혔으면 다시 보낸다
-    jobs = raw ? (JSON.parse(raw) as Job[]).map((j) => (j.state === "sending" ? { ...j, state: "waiting" } : j)) : [];
+    // 보내던 중에 창이 닫혔으면 다시 보낸다. 다만 그 요청이 서버에서는 계속 진행 중일 수 있어 20초 뒤에
+    // (그사이 끝났으면 서버가 '방금 만든 같은 글'로 알아보고 두 번 만들지 않는다)
+    jobs = raw
+      ? (JSON.parse(raw) as Job[]).map((j) =>
+          j.state === "sending" ? { ...j, state: "waiting" as const, notBefore: (j.sentAt ?? Date.now()) + RESEND_AFTER_MS } : j,
+        )
+      : [];
   } catch {
     jobs = [];
   }
@@ -151,23 +161,33 @@ export async function kick() {
       // 기다리는 것들을 묶는다: 같은 글은 하나만(다음 것은 앞 저장의 checksum이 필요), 앞 저장을 기다리는 것은 다음 번에
       const batch: Job[] = [];
       let chars = 0;
+      const now = Date.now();
+      let wait = 0;
       for (const j of load()) {
         if (j.state !== "waiting" || j.chain) continue;
+        if (j.notBefore && j.notBefore > now) {
+          wait = Math.max(wait, j.notBefore - now);
+          continue;
+        }
         if (j.op === "save" && batch.some((b) => b.op === "save" && b.fileId === j.fileId)) continue;
         if (batch.length && (batch.length >= BATCH_JOBS || chars + j.text.length > BATCH_CHARS)) break;
         batch.push(j);
         chars += j.text.length;
       }
-      if (!batch.length) break;
+      if (!batch.length) {
+        if (wait) retryTimer = setTimeout(() => void kick(), wait + 50);
+        break;
+      }
       const ids = new Set(batch.map((j) => j.id));
-      commit(load().map((j) => (ids.has(j.id) ? { ...j, state: "sending" as const } : j)));
+      commit(load().map((j) => (ids.has(j.id) ? { ...j, state: "sending" as const, sentAt: now, notBefore: undefined } : j)));
       let results: JobResult[];
       try {
         results = await send(batch);
       } catch {
-        // 인터넷이 끊겼거나 서버가 잠깐 안 됨: 그대로 두고 조금 뒤에 다시
-        commit(load().map((j) => (ids.has(j.id) ? { ...j, state: "waiting" as const } : j)));
-        retryTimer = setTimeout(() => void kick(), 15_000);
+        // 인터넷이 끊겼거나 서버가 잠깐 안 됨(창을 새로 불러와 요청이 끊긴 경우도): 서버가 이미 받았을 수 있어
+        // 20초 뒤에 다시 보낸다 (그사이 서버 쪽이 끝났으면 '방금 만든 같은 글'로 알아보고 두 번 만들지 않는다)
+        commit(load().map((j) => (ids.has(j.id) ? { ...j, state: "waiting" as const, notBefore: now + RESEND_AFTER_MS } : j)));
+        retryTimer = setTimeout(() => void kick(), RESEND_AFTER_MS + 50);
         break;
       }
       batch.forEach((job, i) => finish(job, results[i] ?? { ok: false, error: "서버가 결과를 돌려주지 않았습니다." }));
